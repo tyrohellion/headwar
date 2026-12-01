@@ -16,7 +16,8 @@
 		image = '',
 		imageAlt = '',
 		imageFallback = '',
-		homeLeaderboard = false
+		homeLeaderboard = false,
+		useSeasonWarScale = false
 	} = $props();
 
 	const tooltipId = `pill-tip-${Math.random().toString(36).substring(2, 9)}`;
@@ -30,6 +31,9 @@
 	const isEraStat = $derived(statAbbr === 'ERA' || statAbbr === 'FIP');
 
 	const isCareerWar = $derived(isCareer && isWarStat);
+	// Career-rate boxes (like per-162 WAR) can opt into the season WAR color
+	// scale and segmented track without dropping their "Career" label.
+	const showSeasonWarScale = $derived(useSeasonWarScale && isWarStat);
 
 	const disableVisuals = $derived(isNaN(parseFloat(percentile)));
 
@@ -41,7 +45,7 @@
 	let activeColor = $derived.by(() => {
 		if (isNaN(parseFloat(percentile))) return 'var(--wa-color-neutral-text)';
 
-		if (isCareerWar) return 'var(--wa-color-filled-on-normal)';
+		if (isCareerWar && !showSeasonWarScale) return 'var(--wa-color-filled-on-normal)';
 		if (disableVisuals) return 'var(--wa-color-filled-on-normal)';
 
 		if (isNormalizedStat) {
@@ -166,7 +170,7 @@
 			</div>
 		{/if}
 
-		{#if isWarStat && !disableVisuals && !isCareerWar && !homeLeaderboard}
+		{#if isWarStat && !disableVisuals && (!isCareerWar || showSeasonWarScale) && !homeLeaderboard}
 			<div class="segmented-track">
 				<div
 					class="track-segment"

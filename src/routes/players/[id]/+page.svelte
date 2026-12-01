@@ -87,6 +87,10 @@
 	// heading. Labels come from processPlayerAwards/AWARD_PRESTIGE.
 	const OVERVIEW_AWARD_IDS = ['ALMVP', 'NLMVP', 'ALCY', 'NLCY', 'WSMVP'];
 
+	// Mirrors PITCH_GAMES_PER_SEASON in build_savant_careers.py. B-Ref pitching G
+	// counts games pitched (~30/season), so using 162 there inflates run value.
+	const PITCHER_GAMES_PER_SEASON = 30;
+
 	let playerData = $state(null);
 	let loading = $state(true);
 	let errorMsg = $state('');
@@ -1048,6 +1052,26 @@
 
 	const gamesLabel = $derived.by(() => (seasonGames ? formatGamesPlayedLabel(seasonGames) : ''));
 
+	// Normalize career bWAR to a full-season pace. Position players use career
+	// games / 162; pitchers use the same career pitching games / 30 basis as the
+	// 162-game-average pitching run value so their totals are not inflated.
+	const isPitcherProfile = $derived(playerProfile?.primaryPosition?.abbreviation === 'P');
+
+	const careerGamesPlayed = $derived.by(() => {
+		const hittingGames = Number(careerStatsBlock?.splits?.[0]?.stat?.gamesPlayed) || 0;
+		const pitchingGames = Number(careerPitchingStatsBlock?.splits?.[0]?.stat?.gamesPlayed) || 0;
+		return isPitcherProfile ? pitchingGames || hittingGames : hittingGames || pitchingGames;
+	});
+
+	const careerWarPer162 = $derived.by(() => {
+		const war = parseFloat(advancedStats.careerWar);
+		const gamesPerSeason = isPitcherProfile ? PITCHER_GAMES_PER_SEASON : 162;
+		const seasonEquivalents = careerGamesPlayed / gamesPerSeason;
+		return Number.isFinite(war) && seasonEquivalents > 0
+			? (war / seasonEquivalents).toFixed(1)
+			: '';
+	});
+
 	const overviewAwardBadges = $derived.by(() => {
 		const premierAwards = processedAccolades.filter((honor) =>
 			OVERVIEW_AWARD_IDS.includes(honor.id)
@@ -1410,6 +1434,7 @@
 							{#if advancedStats.loading}
 								{#if isCareerMode}
 									<StatBoxSkeleton abbr="WAR" careerSeasonLength={1} />
+									<StatBoxSkeleton abbr="WAR" progressContext={careerGamesPlayed || 'x'} />
 									<StatBoxSkeleton abbr="OPS+" progressContext="x" />
 									<StatBoxSkeleton abbr="ERA+" progressContext="x" />
 								{:else}
@@ -1428,6 +1453,19 @@
 									tooltipText="The total estimated wins a player added to their teams over a baseline replacement-level player. 60+ WAR is the standard benchmark for the Hall of Fame. {playerProfile.fullName} accumulated this amount over {Object.keys(
 										advancedStats.seasons
 									).length} seasons"
+								/>
+								<StatBox
+									label={isPitcherProfile
+										? `Career bWAR / ${PITCHER_GAMES_PER_SEASON}`
+										: 'Career bWAR / 162'}
+									abbr="WAR"
+									useSeasonWarScale
+									progressContext={careerGamesPlayed}
+									percentile={careerWarPer162}
+									isRetired={advancedStats.isRetired}
+									tooltipText={isPitcherProfile
+										? `Career bWAR scaled by ${playerProfile.fullName}'s career pitching games / 30, matching the same basis used for career pitching run value so pitchers are not inflated.`
+										: `Career bWAR divided by career games played / 162, giving average bWAR per 162 games for ${playerProfile.fullName}.`}
 								/>
 							{:else}
 								{const currentYear = new Date().getFullYear()}
@@ -1556,7 +1594,13 @@
 					{#if !hideStatcast && (isBattingPercentileStatsLoading || battingStatcast?.runValues?.runs_all !== undefined || battingStatcast?.baserunningRunValues?.runs_all !== undefined || battingStatcast?.pitcherRunValues?.runs_all !== undefined || battingStatcast?.fieldingRunValues?.total_runs !== undefined || battingStatcast?.percentiles?.sprint_speed != null || battingStatcast?.percentiles?.arm_strength != null)}
 						<wa-divider></wa-divider>
 						<div class="horizontal-wrapper">
-							<h3>{isCareerMode ? '162 Game Avg' : `${userSelectedYear} Tools`}</h3>
+							<h3>
+							{isCareerMode
+								? isPitcherProfile
+									? `${PITCHER_GAMES_PER_SEASON} Game Avg`
+									: '162 Game Avg'
+								: `${userSelectedYear} Tools`}
+						</h3>
 						</div>
 
 						<div class="statcast-grid">
@@ -2152,7 +2196,11 @@
 					{#if !isCareerMode}
 						<h3 id="pitchingExplanation" class="help-trigger">Advanced Pitching</h3>
 					{:else}
-						<h3 id="pitchingExplanation" class="help-trigger">162 Game Average</h3>
+						<h3 id="pitchingExplanation" class="help-trigger">
+							{isPitcherProfile
+								? `${PITCHER_GAMES_PER_SEASON} Game Average`
+								: '162 Game Average'}
+						</h3>
 					{/if}
 					<wa-divider orientation="vertical" id="verticalDividers"></wa-divider>
 					<wa-badge variant="brand" appearance="accent">Higher percentile is better</wa-badge>
