@@ -6,12 +6,20 @@
 </script>
 
 <div class="footer">
+<div class="icon-wrapper">
 	<wa-tooltip for="github">Source Code</wa-tooltip>
-	<a href="https://github.com/tyrohellion/empyreon" target="_blank" aria-label="Home" id="github">
+	<a href="https://github.com/tyrohellion/headwar" target="_blank" aria-label="Home" id="github">
 		<wa-button size="s" variant="neutral" appearance="plain">
 			<wa-icon family="brands" name="github"></wa-icon>
 		</wa-button>
 	</a>
+	<wa-tooltip for="changelog">Changelog</wa-tooltip>
+	<a href="https://github.com/tyrohellion/headwar/commits/main/?author=tyrohellion" target="_blank" aria-label="Home" id="changelog">
+		<wa-button size="s" variant="neutral" appearance="plain">
+			<wa-icon name="rectangle-list"></wa-icon>
+		</wa-button>
+	</a>
+	</div>
 	<wa-divider></wa-divider>
 	<div class="main-section-wrapper">
 		<div class="main-section">
@@ -59,11 +67,15 @@
 		padding: 0 12px 0 12px;
 	}
 
+	.icon-wrapper {
+		display: flex;
+	}
+
 	.main-section {
 		display: flex;
 		flex-direction: column;
 		justify-content: center;
-		gap: 0.5rem;
+		gap: 0.3rem;
 	}
 
 	a {
@@ -72,16 +84,24 @@
 		color: var(--wa-color-text-normal);
 	}
 
+	.main-section a {
+		font-weight: 600;
+		padding: 0.1rem 0.75rem 0.1rem 0.75rem;
+	}
+
+	.main-section a:hover {
+		transform: scale(1.01);
+		background-color: var(--wa-color-fill-loud);
+		color: var(--wa-color-fill-normal);
+		border-radius: var(--wa-border-radius-l);
+		text-decoration: none;
+	}
+
 	p {
 		font-size: var(--wa-font-size-s);
 		margin: 0px;
 		white-space: nowrap;
 		width: min-content;
-	}
-
-	p:hover {
-		text-decoration: underline;
-		cursor: pointer;
 	}
 
 	wa-badge {

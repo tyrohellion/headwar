@@ -262,6 +262,10 @@
 			padding: 1rem;
 		}
 
+		.team-standings-card:hover {
+			transform: scale(1.00);
+		}
+
 		.record-data-row {
 			width: auto;
 			gap: 1.5rem;

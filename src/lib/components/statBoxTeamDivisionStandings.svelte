@@ -184,7 +184,7 @@
 	}
 
 	.team-standings-card:active {
-		transform: scale(0.95);
+		transform: scale(0.98);
 		background-color: var(--wa-color-fill-normal);
 		cursor: pointer;
 
