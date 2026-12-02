@@ -1052,9 +1052,9 @@
 
 	const gamesLabel = $derived.by(() => (seasonGames ? formatGamesPlayedLabel(seasonGames) : ''));
 
-	// Normalize career bWAR to a full-season pace. Position players use career
-	// games / 162; pitchers use the same career pitching games / 30 basis as the
-	// 162-game-average pitching run value so their totals are not inflated.
+	// Career games basis for the per-season WAR pace. Position players use
+	// career games / 162; pitchers use career pitching games / 30 so their totals
+	// are not inflated by treating pitching appearances like full-season jobs.
 	const isPitcherProfile = $derived(playerProfile?.primaryPosition?.abbreviation === 'P');
 
 	const careerGamesPlayed = $derived.by(() => {
@@ -1070,6 +1070,147 @@
 		return Number.isFinite(war) && seasonEquivalents > 0
 			? (war / seasonEquivalents).toFixed(1)
 			: '';
+	});
+
+	// Career Statcast coverage starts in 2015, so only players who debuted in
+	// that era can use the hWAR totals and pace. Older players keep bWAR.
+	const isStatcastEraCareer = $derived.by(() => {
+		const debut = playerProfile?.mlbDebutDate;
+		if (!debut) return false;
+		return new Date(debut).getFullYear() >= 2015;
+	});
+
+	// Career hWAR per 162 for position players. The Statcast career row already
+	// projects baserunning and fielding runs to a full season, so only the
+	// wOBA-based batting runs, PA, and positional games need the same projection.
+	const careerHitterHwarPer162 = $derived.by(() => {
+		if (
+			!isCareerMode ||
+			!isStatcastEraCareer ||
+			isPitcherProfile ||
+			!activeSeasonStats ||
+			!battingStatcast
+		) {
+			return null;
+		}
+
+		const games = Number(activeSeasonStats.gamesPlayed) || 0;
+		const battingRuns = computeWobaBattingRuns(activeSeasonStats, leagueContext);
+		if (games <= 0 || battingRuns == null) return null;
+
+		const per162 = 162 / games;
+		const gamesByPosition = Object.fromEntries(
+			Object.entries(battingGamesByPosition || {}).map(([position, positionGames]) => [
+				position,
+				(Number(positionGames) || 0) * per162
+			])
+		);
+
+		return computeHitterHwar(
+			{
+				battingRuns: battingRuns * per162,
+				baserunningRuns: battingStatcast?.baserunningRunValues?.runner_runs_tot,
+				fieldingRuns: battingStatcast?.fieldingRunValues?.total_runs,
+				plateAppearances: (Number(activeSeasonStats.plateAppearances) || 0) * per162,
+				gamesPlayed: 162,
+				position: battingPosition,
+				gamesByPosition
+			},
+			leagueContext
+		);
+	});
+
+	// Career pitching hWAR, using the same FIP model as season hWAR. Kept as a
+	// total so two-way players can combine it with their hitting value.
+	const careerPitcherHwarTotal = $derived.by(() => {
+		if (!isCareerMode || !isStatcastEraCareer || !activePitchingStats) return null;
+		if (!(inningsToDecimal(activePitchingStats.inningsPitched) > 0)) return null;
+
+		const total = computePitcherHwar(activePitchingStats, leagueContext)?.hwar;
+		const games = Number(activePitchingStats.gamesPlayed) || 0;
+		if (total == null || games <= 0) return null;
+		return total;
+	});
+
+	const careerPitcherHwarPer30 = $derived.by(() => {
+		if (!isPitcherProfile || careerPitcherHwarTotal == null) return null;
+		const games = Number(activePitchingStats?.gamesPlayed) || 0;
+		if (games <= 0) return null;
+		return careerPitcherHwarTotal / (games / PITCHER_GAMES_PER_SEASON);
+	});
+
+	const careerHwarPerSeason = $derived.by(() => {
+		if (!isCareerMode || !isStatcastEraCareer) return null;
+
+		if (isPitcherProfile) return careerPitcherHwarPer30;
+		if (careerHitterHwarPer162 == null) return null;
+
+		const pitchingPer162 =
+			careerPitcherHwarTotal != null && careerGamesPlayed > 0
+				? careerPitcherHwarTotal / (careerGamesPlayed / 162)
+				: 0;
+
+		return careerHitterHwarPer162 + pitchingPer162;
+	});
+
+	const careerHwarTotal = $derived.by(() => {
+		if (!isCareerMode || !isStatcastEraCareer) return null;
+		if (isPitcherProfile) return careerPitcherHwarTotal;
+		if (careerHitterHwarPer162 == null) return null;
+
+		const hittingGames = Number(activeSeasonStats?.gamesPlayed) || 0;
+		if (hittingGames <= 0) return null;
+
+		const hittingTotal = careerHitterHwarPer162 * (hittingGames / 162);
+		return hittingTotal + (careerPitcherHwarTotal ?? 0);
+	});
+
+	const careerWarTotal = $derived.by(() => {
+		const seasons = Object.keys(advancedStats.seasons).length;
+
+		if (isCareerMode && isStatcastEraCareer && careerHwarTotal != null) {
+			return {
+				label: 'Career hWAR',
+				abbr: 'hWAR',
+				percentile: careerHwarTotal.toFixed(1),
+				tooltipText: isPitcherProfile
+					? `The total estimated wins ${playerProfile?.fullName ?? 'this pitcher'} added over a replacement-level player across ${seasons} seasons, calculated with the site's FIP-based hWAR formula. Only shown for players who debuted in the Statcast era.`
+					: `The total estimated wins ${playerProfile?.fullName ?? 'this player'} added over a replacement-level player across ${seasons} seasons, calculated with the site's hWAR formula from career wOBA batting runs, Statcast baserunning and fielding, and pitching value for two-way players. Only shown for players who debuted in the Statcast era.`
+			};
+		}
+
+		return {
+			label: 'Career bWAR',
+			abbr: 'WAR',
+			percentile: advancedStats.careerWar,
+			tooltipText: `The total estimated wins a player added to their teams over a baseline replacement-level player. 60+ WAR is the standard benchmark for the Hall of Fame. ${playerProfile?.fullName ?? 'This player'} accumulated this amount over ${seasons} seasons`
+		};
+	});
+
+	const careerRateWar = $derived.by(() => {
+		if (isCareerMode && isStatcastEraCareer && careerHwarPerSeason != null) {
+			return {
+				label: isPitcherProfile
+					? `Career hWAR / ${PITCHER_GAMES_PER_SEASON}`
+					: 'Career hWAR / 162',
+				abbr: 'hWAR',
+				percentile: careerHwarPerSeason.toFixed(1),
+				tooltipText: isPitcherProfile
+					? `Career hWAR scaled to ${PITCHER_GAMES_PER_SEASON} pitching games, matching the ${PITCHER_GAMES_PER_SEASON}-game basis used for career pitching run value so pitchers are not inflated.`
+					: 'Career hWAR scaled to a 162-game season using career wOBA batting runs plus Statcast baserunning and fielding, with pitching value added for two-way players. Only shown for players who debuted in the Statcast era.'
+			};
+		}
+
+		return {
+			label: isPitcherProfile
+				? `Career bWAR / ${PITCHER_GAMES_PER_SEASON}`
+				: 'Career bWAR / 162',
+			abbr: 'WAR',
+			percentile: careerWarPer162,
+			tooltipText: isPitcherProfile
+				? `Career bWAR scaled by ${playerProfile?.fullName ?? 'the pitcher'}'s career pitching games / ${PITCHER_GAMES_PER_SEASON}, matching the same basis used for career pitching run value so pitchers are not inflated.`
+				: `Career bWAR divided by career games played / 162, giving average bWAR per 162 games for ${playerProfile?.fullName ?? 'this player'}.`
+		};
 	});
 
 	const overviewAwardBadges = $derived.by(() => {
@@ -1445,27 +1586,21 @@
 								{/if}
 							{:else if isCareerMode}
 								<StatBox
-									label="Career bWAR"
-									abbr="WAR"
+									label={careerWarTotal.label}
+									abbr={careerWarTotal.abbr}
 									careerSeasonLength={Object.keys(advancedStats.seasons).length}
-									percentile={advancedStats.careerWar}
+									percentile={careerWarTotal.percentile}
 									isRetired={advancedStats.isRetired}
-									tooltipText="The total estimated wins a player added to their teams over a baseline replacement-level player. 60+ WAR is the standard benchmark for the Hall of Fame. {playerProfile.fullName} accumulated this amount over {Object.keys(
-										advancedStats.seasons
-									).length} seasons"
+									tooltipText={careerWarTotal.tooltipText}
 								/>
 								<StatBox
-									label={isPitcherProfile
-										? `Career bWAR / ${PITCHER_GAMES_PER_SEASON}`
-										: 'Career bWAR / 162'}
-									abbr="WAR"
+									label={careerRateWar.label}
+									abbr={careerRateWar.abbr}
 									useSeasonWarScale
 									progressContext={careerGamesPlayed}
-									percentile={careerWarPer162}
+									percentile={careerRateWar.percentile}
 									isRetired={advancedStats.isRetired}
-									tooltipText={isPitcherProfile
-										? `Career bWAR scaled by ${playerProfile.fullName}'s career pitching games / 30, matching the same basis used for career pitching run value so pitchers are not inflated.`
-										: `Career bWAR divided by career games played / 162, giving average bWAR per 162 games for ${playerProfile.fullName}.`}
+									tooltipText={careerRateWar.tooltipText}
 								/>
 							{:else}
 								{const currentYear = new Date().getFullYear()}
