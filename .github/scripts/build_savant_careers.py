@@ -10,18 +10,26 @@ must not count as much as a 150-game season. Each metric carries its own
 denominator, and a season is only counted once that metric actually qualified
 there, so a metric missing in 2019 never drags on 2020's game total.
 
-Three aggregation classes:
+Three aggregation classes, all games-weighted:
 
   count      season totals, projected to a 162-game season
              sum(value) / sum(games) * 162
   rate       per-game rates, averaged by games
              sum(value * games) / sum(games)
-  percentile mean of the seasons where the percentile exists
-             sum(value) / count(value)
+  percentile rank of the career value among all players
+             PERCENT_RANK(career value), not an average of season ranks
 
 Rates are games-weighted but NOT scaled to 162 games, because a rate does not
 grow with playing time: projecting exit velocity to a full season would report
 a healthy 88.7 mph batter as a 95 mph one.
+
+Percentiles with a matching career stat are rebuilt as ranks of that career
+value across every player. Averaging season ranks would let a bad 44-game 2020
+season drag down an otherwise elite career; the career value is already a
+162-game (or 30 pitching games) rate, so that is what gets ranked. Percentile
+columns with no raw career stat behind them (K%, BB%, chase%, sprint speed,
+arm strength, pitch velocity/spin) keep the games-weighted average of their
+season ranks, where a short season's noisier rank gets a smaller say.
 
 Usage: build_savant_careers.py [OUTS_PER_SEASON]
   OUTS_PER_SEASON - games the projection normalises to (default 162)
@@ -32,6 +40,7 @@ played (baseball-reference G, not the MLB API's gamesPlayed, which undercounts
 the split 2020 season and games without a plate appearance).
 """
 
+import bisect
 import json
 import os
 import re
@@ -49,9 +58,9 @@ SEASON_FILE = re.compile(r"^savant_(\d{4})\.json$")
 
 # Games basis per metric group: a position player's season length, or a
 # pitcher's. Stated explicitly so an unexpected column fails loudly instead of
-# being silently mis-weighted. savant_pitch_run_val lacks the p_ prefix but is a
-# pitching total, so it must be listed rather than inferred.
-PITCH_METRICS = {"savant_pitch_run_val"}
+# being silently mis-weighted. Neither savant_pitch_run_val nor its percentile
+# carries the p_ prefix, though both are pitcher metrics, so they must be listed.
+PITCH_METRICS = {"savant_pitch_run_val", "pct_pitch_run_val"}
 PITCH_PREFIXES = ("p_",)
 
 # Pitching counts project to a full rotation season rather than 162 games:
@@ -104,6 +113,43 @@ RATE_METRICS = {
 # a meaningless number rather than a career rate.
 EXCLUDED_METRICS = {"f_arm_overall", "f_max_arm_strength"}
 
+# A career percentile is the rank of the career value among every player's
+# career value, not an average of season ranks: a 46-run/162 season is elite
+# even if the player's 44-game COVID season was not. Each entry maps an
+# aggregated stat to the percentile column the site displays for it, plus
+# whether a smaller raw value is the better one (pitchers allow offense, and
+# whiffs are bad, so those ranks run the other way).
+#
+# Percentile columns with no raw career stat here — K%, BB%, chase%, sprint
+# speed, arm strength, and the pitch-types' velocity/spin — cannot be ranked
+# this way and keep the games-weighted average of their season percentiles.
+PERCENTILE_OF = {
+    "avg_exit_velocity": ("pct_exit_velocity", False),
+    "hard_hit_rate": ("pct_hard_hit", False),
+    "barrel_rate": ("pct_barrel", False),
+    "xwoba": ("pct_xwoba", False),
+    "xba": ("pct_xba", False),
+    "xslg": ("pct_xslg", False),
+    "whiff_rate": ("pct_whiff", True),
+    "savant_bat_run_val": ("pct_bat_run_val", False),
+    "savant_base_run_val": ("pct_base_run_val", False),
+    "f_total_runs": ("pct_f_total_runs", False),
+    "f_arm_runs": ("pct_f_arm_runs", False),
+    "f_catching_runs": ("pct_f_catching_runs", False),
+    "f_framing_runs": ("pct_f_framing_runs", False),
+    "f_throwing_runs": ("pct_f_throwing_runs", False),
+    "f_blocking_runs": ("pct_f_blocking_runs", False),
+    "f_five_star_catches": ("pct_f_five_star_catches", False),
+    "p_avg_exit_velocity": ("p_pct_exit_velocity", True),
+    "p_hard_hit_rate": ("p_pct_hard_hit", True),
+    "p_barrel_rate": ("p_pct_brl_percent", True),
+    "p_est_ba": ("p_pct_xba", True),
+    "p_est_slg": ("p_pct_xslg", True),
+    "p_est_woba": ("p_pct_xwoba", True),
+    "p_xera": ("p_pct_xera", True),
+    "savant_pitch_run_val": ("pct_pitch_run_val", False),
+}
+
 
 def fail(message):
     print(f"ERROR: {message}")
@@ -136,6 +182,29 @@ def classify(metric):
     if metric.startswith(("pct_", "p_pct_", "b_pct_")):
         return "percentile", 0
     return None
+
+
+def rank_career_percentiles(out):
+    """Replace the averaged season ranks with ranks of the career values.
+
+    Matches Savant's PERCENT_RANK: the percentile is the share of players the
+    career value beats, with ties sharing the same rank. Ranking happens over
+    every player in the output, not just those who qualified in a given season.
+    """
+    for raw, (percentile, lower_is_better) in PERCENTILE_OF.items():
+        values = sorted(row[raw] for row in out if raw in row)
+        if len(values) < 2:
+            continue
+        denom = len(values) - 1
+        for row in out:
+            value = row.get(raw)
+            if value is None:
+                continue
+            if lower_is_better:
+                better = len(values) - bisect.bisect_right(values, value)
+            else:
+                better = bisect.bisect_left(values, value)
+            row[percentile] = round(better / denom * 100)
 
 
 def load_metric_columns():
@@ -234,8 +303,8 @@ TO STDOUT (FORMAT CSV, HEADER true);
     header = raw[0].split(",")
     idx = {name: i for i, name in enumerate(header)}
 
-    # player -> metric -> [weighted sum, games, plain sum, count]
-    acc = defaultdict(lambda: defaultdict(lambda: [0.0, 0.0, 0.0, 0]))
+    # player -> metric -> [games-weighted sum, games summed, plain sum]
+    acc = defaultdict(lambda: defaultdict(lambda: [0.0, 0.0, 0.0]))
     seasons = defaultdict(set)
     total_games = defaultdict(float)
 
@@ -267,7 +336,6 @@ TO STDOUT (FORMAT CSV, HEADER true);
             slot[0] += value * games
             slot[1] += games
             slot[2] += value
-            slot[3] += 1
 
     out = []
     for player, metric_map in acc.items():
@@ -279,27 +347,26 @@ TO STDOUT (FORMAT CSV, HEADER true);
             "seasons": len(seasons[player]),
             "games": int(total_games[player]),
         }
-        for metric, (weighted, games, plain, count) in metric_map.items():
+        for metric, (weighted, games, plain) in metric_map.items():
             kind, decimals = classify(metric)
-            if kind == "skip":
+            if kind == "skip" or games <= 0:
                 continue
             if kind == "count":
-                if games <= 0:
-                    continue
+                # Totals: add the raw season values, divide by the games behind
+                # them, then project to a full season. The weighted sum would
+                # reweight a total that already scales with games.
                 basis = PITCH_GAMES_PER_SEASON if is_pitch_metric(metric) else games_per_season
                 value = plain / games * basis
-            elif kind == "rate":
-                if games <= 0:
-                    continue
-                value = weighted / games
             else:
-                if count == 0:
-                    continue
-                value = plain / count
+                # Rates and percentiles are both scale-free per-game figures:
+                # let each season contribute in proportion to its games and
+                # never scale the result up to 162.
+                value = weighted / games
             row[metric] = round(value, decimals)
         if len(row) > 3:
             out.append(row)
 
+    rank_career_percentiles(out)
     out.sort(key=lambda r: r["mlb_id"])
 
     if len(out) < MIN_PLAYERS:

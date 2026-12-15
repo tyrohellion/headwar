@@ -264,8 +264,9 @@ export async function getPlayerStatcastProfile(mlbId, year = CURRENT_SEASON) {
 // Only players who debuted in the Statcast era (2015+) are present.
 // Rows are already aggregated by build_savant_careers.py: totals are projected
 // to a 162-game season, rates are games-weighted averages, and percentiles are
-// the mean of the seasons where they qualified. Loaded on demand because career
-// mode is the only view that needs it.
+// ranks of the career value among all players (percentile-only stats fall back
+// to games-weighted season ranks). Loaded on demand because career mode is the
+// only view that needs it.
 // ---------------------------------------------------------------
 
 let savantCareersPromise = null;
