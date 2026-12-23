@@ -113,6 +113,24 @@
 
 	const GAMES_PER_PAGE = 6;
 
+	const playerMeta = $derived(page.data?.playerMeta ?? null);
+	const playerMetaImage = $derived(
+		playerMeta?.id
+			? `https://img.mlbstatic.com/mlb-photos/image/upload/c_fill,g_auto/w_400,d_people:generic:headshot:67:current.png,q_auto:best/v1/people/${playerMeta.id}/headshot/67/current`
+			: null
+	);
+	const playerMetaTitle = $derived(
+		playerMeta?.fullName ?? playerProfile?.fullName ?? 'headwar'
+	);
+	const playerMetaDescription = $derived.by(() => {
+		const name = playerMeta?.fullName ?? playerProfile?.fullName;
+		if (!name) return 'Baseball player stats and advanced metrics on headwar.';
+		const parts = [playerMeta?.position ?? playerProfile?.primaryPosition?.abbreviation, playerMeta?.team ?? playerProfile?.currentTeam?.name].filter(Boolean);
+		return parts.length
+			? `${name} (${parts.join(' · ')}) player stats, WAR, and advanced metrics on headwar.`
+			: `${name} player stats, WAR, and advanced metrics on headwar.`;
+	});
+
 	let hasPitcherPercentiles = $derived(
 		pitchingStatcast && hasAnyValue(pitchingStatcast.pitcherPercentiles)
 	);
@@ -1281,7 +1299,23 @@
 </script>
 
 <svelte:head>
-	<title>{playerProfile?.fullName ?? 'headwar'}</title>
+	<title>{playerMetaTitle}</title>
+	<meta name="description" content={playerMetaDescription} />
+	<meta property="og:site_name" content="headwar" />
+	<meta property="og:type" content="profile" />
+	<meta property="og:title" content={playerMetaTitle} />
+	<meta property="og:description" content={playerMetaDescription} />
+	<meta property="og:url" content={page.url.href} />
+	{#if playerMetaImage}
+		<meta property="og:image" content={playerMetaImage} />
+		<meta property="og:image:alt" content={`${playerMetaTitle} headshot`} />
+		<meta name="twitter:card" content="summary_large_image" />
+		<meta name="twitter:image" content={playerMetaImage} />
+	{:else}
+		<meta name="twitter:card" content="summary" />
+	{/if}
+	<meta name="twitter:title" content={playerMetaTitle} />
+	<meta name="twitter:description" content={playerMetaDescription} />
 </svelte:head>
 
 {#if loading}
@@ -1291,90 +1325,108 @@
 {:else if errorMsg}
 	<div class="wa-heading-m">We couldn't find that player :(</div>
 {:else if playerProfile}
-	<div class="player-info-box">
-		<wa-tooltip class="player-story-tooltip" for="playerStoryLink"
-			>View {playerProfile.fullName}'s latest MLB Story</wa-tooltip
-		>
-		<wa-tooltip class="player-story-tooltip" for="playerActionStoryLink"
-			>View {playerProfile.fullName}'s latest MLB Story</wa-tooltip
-		>
-		<div class="player-images">
-			<div class="image-container">
-				{#if imgLoading}
-					<div class="img-loading"></div>
-				{/if}
+	<div class="player-header-area">
+		{#if isCareerMode}
+			<div class="career-mountains" aria-hidden="true">
+				<svg viewBox="0 0 1440 120" preserveAspectRatio="xMinYMax meet" xmlns="http://www.w3.org/2000/svg">
+					<g class="mountain-rise" style="--i: 0"><polygon points="0,120 0,92 55,78 110,120" /></g>
+					<g class="mountain-rise" style="--i: 1"><polygon points="70,120 140,38 220,120" /></g>
+					<g class="mountain-rise" style="--i: 2"><polygon points="180,120 270,72 360,120" /></g>
+					<g class="mountain-rise" style="--i: 3"><polygon points="320,120 430,8 540,120" /></g>
+					<g class="mountain-rise" style="--i: 4"><polygon points="500,120 575,58 650,120" /></g>
+					<g class="mountain-rise" style="--i: 5"><polygon points="610,120 700,84 790,120" /></g>
+					<g class="mountain-rise" style="--i: 6"><polygon points="750,120 860,18 970,120" /></g>
+					<g class="mountain-rise" style="--i: 7"><polygon points="930,120 1010,66 1090,120" /></g>
+					<g class="mountain-rise" style="--i: 8"><polygon points="1050,120 1140,34 1230,120" /></g>
+					<g class="mountain-rise" style="--i: 9"><polygon points="1190,120 1275,76 1360,120" /></g>
+					<g class="mountain-rise" style="--i: 10"><polygon points="1320,120 1405,28 1440,52 1440,120" /></g>
+				</svg>
+			</div>
+		{/if}
+		<div class="player-info-box">
+			<wa-tooltip class="player-story-tooltip" for="playerStoryLink"
+				>View {playerProfile.fullName}'s latest MLB Story</wa-tooltip
+			>
+			<wa-tooltip class="player-story-tooltip" for="playerActionStoryLink"
+				>View {playerProfile.fullName}'s latest MLB Story</wa-tooltip
+			>
+			<div class="player-images">
+				<div class="image-container">
+					{#if imgLoading}
+						<div class="img-loading"></div>
+					{/if}
+					<a
+						id="playerStoryLink"
+						class="player-story-link"
+						href={getPlayerStory(playerProfile.id)}
+						target="_blank"
+						rel="noopener noreferrer"
+						aria-label={`View ${playerProfile.fullName}'s latest MLB Story`}
+					>
+						<img
+							src={getPlayerPictureLarge(page.params.id)}
+							alt="playerHeadshot"
+							class="player-thumb"
+							loading="lazy"
+							onload={() => (imgLoading = false)}
+							onerror={(e) => {
+								imgLoading = false;
+								e.target.src =
+									'https://img.mlbstatic.com/mlb-photos/image/upload/w_50,d_people:generic:headshot:67:current.png/v1/people/generic/headshot/67/current';
+							}}
+						/>
+					</a>
+				</div>
 				<a
-					id="playerStoryLink"
-					class="player-story-link"
+					id="playerActionStoryLink"
+					class="player-action-link"
 					href={getPlayerStory(playerProfile.id)}
 					target="_blank"
 					rel="noopener noreferrer"
 					aria-label={`View ${playerProfile.fullName}'s latest MLB Story`}
 				>
 					<img
-						src={getPlayerPictureLarge(page.params.id)}
-						alt="playerHeadshot"
-						class="player-thumb"
+						src={getPlayerActionPicture(page.params.id)}
+						alt={`${playerProfile.fullName} game photo`}
+						class="player-action-thumb"
+						width="150"
+						height="225"
 						loading="lazy"
-						onload={() => (imgLoading = false)}
-						onerror={(e) => {
-							imgLoading = false;
-							e.target.src =
-								'https://img.mlbstatic.com/mlb-photos/image/upload/w_50,d_people:generic:headshot:67:current.png/v1/people/generic/headshot/67/current';
-						}}
+						onerror={(e) => (e.currentTarget.closest('a').style.display = 'none')}
 					/>
 				</a>
 			</div>
-			<a
-				id="playerActionStoryLink"
-				class="player-action-link"
-				href={getPlayerStory(playerProfile.id)}
-				target="_blank"
-				rel="noopener noreferrer"
-				aria-label={`View ${playerProfile.fullName}'s latest MLB Story`}
-			>
-				<img
-					src={getPlayerActionPicture(page.params.id)}
-					alt={`${playerProfile.fullName} game photo`}
-					class="player-action-thumb"
-					width="150"
-					height="225"
-					loading="lazy"
-					onerror={(e) => (e.currentTarget.closest('a').style.display = 'none')}
-				/>
-			</a>
-		</div>
-		<div class="player-text-box">
-			<div class="player-name-and-team-wrapper">
-				<div class="wa-heading-xl">{playerProfile.fullName}</div>
-				{#if !playerProfile.deathDate && !playerProfile.lastPlayedDate}
-					<wa-divider orientation="vertical" id="verticalDividers"></wa-divider>
-					<wa-tooltip for="teamLogoNameButton"
-						>{playerProfile.currentTeam?.name} team details</wa-tooltip
-					>
-					<button
-						type="button"
-						class="team-logo-name-wrapper"
-						id="teamLogoNameButton"
-						aria-label="View {playerProfile.currentTeam?.name} roster"
-						onclick={() =>
-							teamModalTrigger.open({
-								id: playerProfile.currentTeam?.id,
-								name: playerProfile.currentTeam?.name,
-								abbreviation: playerProfile.currentTeam?.abbreviation,
-								logo: teamLogoUrl
-							})}
-					>
-						{#if teamLogoUrl}
-							<img src={teamLogoUrl} alt="Team Logo" class="team-logo" loading="lazy" />
-						{/if}
-						<p>{playerProfile.currentTeam?.name}</p>
-					</button>
-				{/if}
+			<div class="player-text-box">
+				<div class="player-name-and-team-wrapper">
+					<div class="wa-heading-xl">{playerProfile.fullName}</div>
+					{#if !playerProfile.deathDate && !playerProfile.lastPlayedDate}
+						<wa-divider orientation="vertical" id="verticalDividers"></wa-divider>
+						<wa-tooltip for="teamLogoNameButton"
+							>{playerProfile.currentTeam?.name} team details</wa-tooltip
+						>
+						<button
+							type="button"
+							class="team-logo-name-wrapper"
+							id="teamLogoNameButton"
+							aria-label="View {playerProfile.currentTeam?.name} roster"
+							onclick={() =>
+								teamModalTrigger.open({
+									id: playerProfile.currentTeam?.id,
+									name: playerProfile.currentTeam?.name,
+									abbreviation: playerProfile.currentTeam?.abbreviation,
+									logo: teamLogoUrl
+								})}
+						>
+							{#if teamLogoUrl}
+								<img src={teamLogoUrl} alt="Team Logo" class="team-logo" loading="lazy" />
+							{/if}
+							<p>{playerProfile.currentTeam?.name}</p>
+						</button>
+					{/if}
+				</div>
 			</div>
 		</div>
-	</div>
-	<div class="details-filters-wrapper" bind:this={detailsFiltersEl}>
+		<div class="details-filters-wrapper" bind:this={detailsFiltersEl}>
 		<div class="small-details-wrapper">
 			<p>
 				{playerProfile.deathDate ? 'Died at ' : ''}{playerProfile.currentAge} years old
@@ -1492,9 +1544,9 @@
 				</wa-switch>
 			{/if}
 		</div>
+		</div>
+		<wa-divider class="header-bottom-divider"></wa-divider>
 	</div>
-
-	<wa-divider style="margin-top: 0px;"></wa-divider>
 
 	{#snippet statcastSkeletonGrid(config, categories, pulsing)}
 		{#each categories as category, i (category)}
@@ -2778,13 +2830,77 @@
 		color: var(--wa-color-neutral-on-quiet);
 	}
 
+	.player-header-area {
+		position: relative;
+		margin-bottom: 1.5rem;
+	}
+
+	.career-mountains {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 190px;
+		pointer-events: none;
+		z-index: 0;
+		overflow: hidden;
+		-webkit-mask-image: linear-gradient(to right, transparent, #000 1rem, #000 calc(100% - 1rem), transparent);
+		mask-image: linear-gradient(to right, transparent, #000 1rem, #000 calc(100% - 1rem), transparent);
+	}
+
+	.career-mountains svg {
+		display: block;
+		width: 1440px;
+		min-width: 100%;
+		height: 100%;
+	}
+
+	.career-mountains polygon {
+		fill: color-mix(in oklab, var(--wa-color-surface-default) 86%, var(--wa-color-neutral-fill-normal));
+	}
+
+	.mountain-rise {
+		transform-box: fill-box;
+		transform-origin: bottom;
+		animation: mountain-rise 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+		animation-delay: calc(var(--i) * 55ms);
+	}
+
+	@keyframes mountain-rise {
+		from {
+			transform: translateY(100%);
+			opacity: 0.6;
+		}
+		to {
+			transform: translateY(0);
+			opacity: 1;
+		}
+	}
+
+
+	@media (prefers-reduced-motion: reduce) {
+		.mountain-rise {
+			animation: none;
+		}
+	}
+
 	.player-info-box {
+		position: relative;
+		z-index: 1;
 		display: flex;
 		flex-direction: column;
 		gap: 1.5rem;
 		margin-bottom: 1.5rem;
 		justify-content: center;
 	}
+
+	:global(.header-bottom-divider) {
+		margin-top: 0;
+		margin-bottom: 0;
+		position: relative;
+		z-index: 1;
+	}
+
 	.player-name-and-team-wrapper {
 		display: flex;
 		align-items: center;
@@ -3042,6 +3158,8 @@
 	}
 
 	.details-filters-wrapper {
+		position: relative;
+		z-index: 1;
 		display: flex;
 		justify-content: space-between;
 		align-items: center;

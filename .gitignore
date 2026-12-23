@@ -38,3 +38,4 @@ __pycache__/
 # Vite
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+static/data/savant_careers.json
