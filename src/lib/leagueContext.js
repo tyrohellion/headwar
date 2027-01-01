@@ -17,7 +17,9 @@ export const LEAGUE_CONTEXT = {
 	2022: { fipConstant: 3.107, leagueEra: 3.963, runsPerGame: 4.283, runsPerWin: 9.425 },
 	2023: { fipConstant: 3.25, leagueEra: 4.327, runsPerGame: 4.616, runsPerWin: 9.923 },
 	2024: { fipConstant: 3.16, leagueEra: 4.073, runsPerGame: 4.393, runsPerWin: 9.59 },
-	2025: { fipConstant: 3.128, leagueEra: 4.152, runsPerGame: 4.447, runsPerWin: 9.671 }
+	2025: { fipConstant: 3.128, leagueEra: 4.152, runsPerGame: 4.447, runsPerWin: 9.671 },
+	// 2026 is season-to-date (computed from MLB team pitching totals); refresh at season end.
+	2026: { fipConstant: 3.093, leagueEra: 4.171, runsPerGame: 4.481, runsPerWin: 9.722 }
 };
 
 // FanGraphs wOBA guts constants (league wOBA, the scale divisor, and the

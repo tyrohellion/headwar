@@ -17,7 +17,7 @@
  * from shipping 100+ JSON files.
  */
 
-import { getBrefIndex, SAVANT_MIN_YEAR, CURRENT_SEASON } from './advancedData.js';
+import { getBrefIndex, getHwarIndex, SAVANT_MIN_YEAR, CURRENT_SEASON } from './advancedData.js';
 
 const API = 'https://statsapi.mlb.com/api/v1/stats';
 const DATA_PATH = '/data/';
@@ -268,6 +268,20 @@ async function fetchFileBoard({ namespace, season, stat, signal }) {
 		return { rows, source: 'file' };
 	}
 
+	if (stat.source === 'hwar') {
+		const hwarIndex = await getHwarIndex();
+		if (signal?.aborted) return { rows, source: 'file' };
+		for (const player of hwarIndex.values()) {
+			if (season === 'career') {
+				push(player.id, player, careerHwarValue(player, stat.key));
+			} else {
+				const { value, qualified } = seasonHwarValue(player, season, stat.key);
+				push(player.id, player, value, qualified);
+			}
+		}
+		return { rows, source: 'file' };
+	}
+
 	// Statcast: career mode has no usable board (its ids do not line up with the
 	// career file), and the files only start in 2015.
 	if (season === 'career') return { rows, source: 'file' };
@@ -317,6 +331,21 @@ function seasonBrefValue(player, season, key) {
 		if (key === 'eraPlus') {
 			return { value: number(era), qualified: eraRank !== null && eraRank !== undefined };
 		}
+	}
+	return { value: null, qualified: false };
+}
+
+function careerHwarValue(player, key) {
+	if (key === 'hwar') return number(player.cw);
+	return null;
+}
+
+function seasonHwarValue(player, season, key) {
+	const target = String(season);
+	for (const row of player.seasons || []) {
+		const [year, war] = row;
+		if (String(year) !== target) continue;
+		if (key === 'hwar') return { value: number(war), qualified: true };
 	}
 	return { value: null, qualified: false };
 }

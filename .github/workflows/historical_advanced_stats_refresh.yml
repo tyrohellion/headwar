@@ -122,10 +122,17 @@ jobs:
           python3 .github/scripts/build_mlb_ranks.py
           rm -rf tmp
 
+      - name: Rebuild hWAR Index (2015 to previous season)
+        run: |
+          set -euo pipefail
+          START_YEAR=2015
+          END_YEAR=$(( $(date +%Y) - 1 ))
+          node .github/scripts/build_hwar_index.mjs "$START_YEAR" "$END_YEAR"
+
       - name: Commit Archive JSON Files
         run: |
           set -euo pipefail
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git add static/data/bref_index.json static/data/savant_*.json static/data/mlb_ranks.json static/data/mlb_ranks_archive.json static/data/mlb_ranks_career.json
-          git diff --quiet && git diff --staged --quiet || (git commit -m "chore: generate historical bref index, savant JSON archive, and MLB ranks" && git push)
+          git add static/data/bref_index.json static/data/hwar_index.json static/data/savant_*.json static/data/mlb_ranks.json static/data/mlb_ranks_archive.json static/data/mlb_ranks_career.json
+          git diff --quiet && git diff --staged --quiet || (git commit -m "chore: generate historical bref index, savant JSON archive, hWAR index, and MLB ranks" && git push)

@@ -7,8 +7,8 @@
 		xLabel = '',
 		yLabel = '',
 		height = 320,
-		min = undefined,
-		max = undefined,
+		min = -13,
+		max = 13,
 		showLegend = true,
 		showGrid = true,
 		showPoints = true,
@@ -16,6 +16,14 @@
 		smooth = false,
 		tension = 0.35,
 		yTicks = 4,
+		yTickValues: yTickValuesProp = [-13, -10, -5, 0, 5, 10, 13],
+		bands = [
+			{ from: 5, to: 13, color: 'var(--wa-color-success-60)' },
+			{ from: 2.5, to: 5, color: 'var(--wa-color-success-80)' },
+			{ from: 0.5, to: 2.5, color: 'var(--wa-color-neutral-50)' },
+			{ from: -13, to: 0.5, color: 'var(--wa-color-danger-70)' }
+		],
+		bandOpacity = 0.12,
 		valueFormat = (v) => {
 			if (v == null || Number.isNaN(v)) return '';
 			const n = Number(v);
@@ -106,12 +114,24 @@
 	}
 
 	const yTickValues = $derived.by(() => {
+		if (Array.isArray(yTickValuesProp) && yTickValuesProp.length) return yTickValuesProp;
 		const count = Math.max(2, yTicks);
 		const ticks = [];
 		for (let i = 0; i < count; i++) {
 			ticks.push(yMin + ((yMax - yMin) * i) / (count - 1));
 		}
 		return ticks;
+	});
+
+	const resolvedBands = $derived.by(() => {
+		if (!Array.isArray(bands)) return [];
+		return bands
+			.map((b) => {
+				const from = Math.max(yMin, Math.min(yMax, Number(b.from)));
+				const to = Math.max(yMin, Math.min(yMax, Number(b.to)));
+				return { ...b, from, to };
+			})
+			.filter((b) => b.to > b.from);
 	});
 
 	function pathFor(data) {
@@ -228,6 +248,23 @@
 						</linearGradient>
 					{/each}
 				</defs>
+
+				{#if resolvedBands.length}
+					<g class="bands" aria-hidden="true">
+						{#each resolvedBands as band}
+							{@const top = yFor(band.to)}
+							{@const bottom = yFor(band.from)}
+							<rect
+								x={margin.left}
+								y={top}
+								width={innerW}
+								height={Math.max(0, bottom - top)}
+								fill={band.color}
+								fill-opacity={band.opacity ?? bandOpacity}
+							/>
+						{/each}
+					</g>
+				{/if}
 
 				{#if showGrid}
 					{#each yTickValues as tick}

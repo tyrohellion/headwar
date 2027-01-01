@@ -1,6 +1,6 @@
 <script>
 	import { advancedStats, loadAdvancedMetrics } from '#lib/warStore.svelte.js';
-	import { getPlayerStatcastProfile, getPlayerSavantCareer } from '#lib/advancedData.js';
+	import { getPlayerStatcastProfile, getPlayerSavantCareer, getPlayerHwarMetrics } from '#lib/advancedData.js';
 	import { getRanksForSeason, decodePlayerRanks } from '#lib/mlbRanks.js';
 	import { leaderboardHref } from '#lib/leaderboardLinks.js';
 	import { teamModalTrigger } from '#lib/teamModalTrigger.svelte.js';
@@ -68,6 +68,7 @@
 	import RecentPerformance from '#lib/components/recentPerformance.svelte';
 	import VideoModal from '#lib/components/videoModal.svelte';
 	import ArrowButton from '#lib/components/arrowButton.svelte';
+	import LineChart from '#lib/components/lineChart.svelte';
 
 	const seasonProgress = $derived.by(() => getSeasonProgressPercentage());
 
@@ -102,6 +103,7 @@
 	let pitchingStatcast = $state(null);
 	let isBattingPercentileStatsLoading = $state(false);
 	let isPitchingPercentileStatsLoading = $state(false);
+	let precomputedHwar = $state(null);
 
 	let seasonInjuries = $state(null);
 
@@ -633,7 +635,7 @@
 		);
 	});
 
-	let seasonHwar = $derived.by(() => {
+	let computedSeasonHwar = $derived.by(() => {
 		const pitching = pitcherAdvanced?.hwar ?? 0;
 		const batting = hitterAdvanced ?? 0;
 		if (pitching === 0 && batting === 0) return null;
@@ -1098,6 +1100,44 @@
 		return new Date(debut).getFullYear() >= 2015;
 	});
 
+	// Precomputed hWAR index (2015+) — preferred over client recompute.
+	$effect(() => {
+		const id = page.params.id;
+		if (!id) {
+			precomputedHwar = null;
+			return;
+		}
+		let cancelled = false;
+		getPlayerHwarMetrics(id)
+			.then((metrics) => {
+				if (!cancelled) precomputedHwar = metrics;
+			})
+			.catch(() => {
+				if (!cancelled) precomputedHwar = null;
+			});
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	const precomputedSeasonHwar = $derived.by(() => {
+		if (isCareerMode || isDateFilterActive) return null;
+		const season = precomputedHwar?.seasons?.[String(userSelectedYear)];
+		return season && typeof season.value === 'number' ? season : null;
+	});
+
+	const seasonHwar = $derived.by(() => {
+		if (precomputedSeasonHwar?.value != null) return precomputedSeasonHwar.value;
+		// Date ranges / missing index entries fall back to live client calc.
+		return computedSeasonHwar;
+	});
+
+	const seasonHwarRank = $derived.by(() => {
+		if (isCareerMode || isDateFilterActive) return null;
+		const rank = precomputedSeasonHwar?.rank;
+		return rank != null && rank !== 'N/A' ? rank : null;
+	});
+
 	// Career hWAR per 162 for position players. The Statcast career row already
 	// projects baserunning and fielding runs to a full season, so only the
 	// wOBA-based batting runs, PA, and positional games need the same projection.
@@ -1157,8 +1197,25 @@
 		return careerPitcherHwarTotal / (games / PITCHER_GAMES_PER_SEASON);
 	});
 
+	const precomputedCareerHwarTotal = $derived.by(() => {
+		if (!isCareerMode || !precomputedHwar || typeof precomputedHwar.careerWar !== 'number') return null;
+		return precomputedHwar.careerWar;
+	});
+
+	const precomputedCareerHwarRank = $derived.by(() => {
+		const rank = precomputedHwar?.careerWarRank;
+		return rank != null && rank !== 'N/A' ? rank : null;
+	});
+
 	const careerHwarPerSeason = $derived.by(() => {
 		if (!isCareerMode || !isStatcastEraCareer) return null;
+
+		// Prefer precomputed career hWAR when available.
+		if (precomputedCareerHwarTotal != null) {
+			const gamesPerSeason = isPitcherProfile ? PITCHER_GAMES_PER_SEASON : 162;
+			const seasonEquivalents = careerGamesPlayed / gamesPerSeason;
+			return seasonEquivalents > 0 ? precomputedCareerHwarTotal / seasonEquivalents : null;
+		}
 
 		if (isPitcherProfile) return careerPitcherHwarPer30;
 		if (careerHitterHwarPer162 == null) return null;
@@ -1173,6 +1230,7 @@
 
 	const careerHwarTotal = $derived.by(() => {
 		if (!isCareerMode || !isStatcastEraCareer) return null;
+		if (precomputedCareerHwarTotal != null) return precomputedCareerHwarTotal;
 		if (isPitcherProfile) return careerPitcherHwarTotal;
 		if (careerHitterHwarPer162 == null) return null;
 
@@ -1191,6 +1249,8 @@
 				label: 'Career hWAR',
 				abbr: 'hWAR',
 				percentile: careerHwarTotal.toFixed(1),
+				rank: precomputedCareerHwarRank ? `#${precomputedCareerHwarRank}` : null,
+				rankHref: rankLink(isPitcherProfile ? 'pitching' : 'hitting', 'hwar'),
 				tooltipText: isPitcherProfile
 					? `The total estimated wins ${playerProfile?.fullName ?? 'this pitcher'} added over a replacement-level player across ${seasons} seasons, calculated with the site's FIP-based hWAR formula. Only shown for players who debuted in the Statcast era.`
 					: `The total estimated wins ${playerProfile?.fullName ?? 'this player'} added over a replacement-level player across ${seasons} seasons, calculated with the site's hWAR formula from career wOBA batting runs, Statcast baserunning and fielding, and pitching value for two-way players. Only shown for players who debuted in the Statcast era.`
@@ -1201,6 +1261,8 @@
 			label: 'Career bWAR',
 			abbr: 'WAR',
 			percentile: advancedStats.careerWar,
+			rank: null,
+			rankHref: '',
 			tooltipText: `The total estimated wins a player added to their teams over a baseline replacement-level player. 60+ WAR is the standard benchmark for the Hall of Fame. ${playerProfile?.fullName ?? 'This player'} accumulated this amount over ${seasons} seasons`
 		};
 	});
@@ -1637,11 +1699,74 @@
 									<StatBoxSkeleton abbr="ERA+" progressContext="x" rank={1} />
 								{/if}
 							{:else if isCareerMode}
+								{@const careerBwarSeries = Object.entries(advancedStats.seasons || {})
+									.map(([season, data]) => ({ season: Number(season), war: Number(data?.war?.value ?? data?.war) }))
+									.filter((d) => Number.isFinite(d.season) && Number.isFinite(d.war))
+									.sort((a, b) => a.season - b.season)}
+								{@const careerSeasonKeys = careerBwarSeries.length
+									? careerBwarSeries
+									: [...new Set([...(hittingStatsBlock?.splits || []), ...(pitchingStatsBlock?.splits || [])]
+										.map((s) => Number(s?.season))
+										.filter((y) => Number.isFinite(y) && y > 0))]
+										.sort((a, b) => a - b)
+										.map((season) => ({ season, war: null }))}
+								{@const precomputedCareerHwarSeries = precomputedHwar?.seasons
+									? Object.entries(precomputedHwar.seasons)
+										.map(([season, data]) => ({ season: Number(season), war: Number(data?.value) }))
+										.filter((d) => Number.isFinite(d.season) && Number.isFinite(d.war))
+										.sort((a, b) => a.season - b.season)
+									: []}
+								{@const careerHwarSeries = isStatcastEraCareer
+									? (precomputedCareerHwarSeries.length
+										? precomputedCareerHwarSeries
+										: careerSeasonKeys
+											.map((d) => {
+												const seasonKey = String(d.season);
+												const batting = hittingStatsBlock?.splits?.find((s) => String(s.season) === seasonKey && (!s.team || !String(s.team?.name || '').toLowerCase().includes('teams')))?.stat
+													?? hittingStatsBlock?.splits?.find((s) => String(s.season) === seasonKey)?.stat;
+												const pitching = pitchingStatsBlock?.splits?.find((s) => String(s.season) === seasonKey && (!s.team || !String(s.team?.name || '').toLowerCase().includes('teams')))?.stat
+													?? pitchingStatsBlock?.splits?.find((s) => String(s.season) === seasonKey)?.stat;
+												const fieldingSplits = fieldingStatsBlock?.splits?.filter((s) => String(s.season) === seasonKey) || [];
+												const seasonLeague = getLeagueContext(d.season);
+												let value = 0;
+												let has = false;
+
+												if (pitching?.inningsPitched && inningsToDecimal(pitching.inningsPitched) > 0) {
+													const p = computePitcherHwar(pitching, seasonLeague);
+													if (p?.hwar != null) { value += p.hwar; has = true; }
+												}
+
+												if (batting?.plateAppearances > 0) {
+													const pos = deriveFieldingPosition(playerProfile?.primaryPosition?.abbreviation, fieldingSplits, { season: seasonKey, isCareerMode: false, gamesPlayed: batting.gamesPlayed });
+													const gamesByPos = computeGamesByPosition(fieldingSplits, { season: seasonKey, isCareerMode: false }).gamesByPosition;
+													const battingRuns = computeWobaBattingRuns(batting, seasonLeague);
+													if (typeof battingRuns === 'number') {
+														const h = computeHitterHwar({
+															battingRuns,
+															baserunningRuns: 0,
+															fieldingRuns: 0,
+															plateAppearances: batting.plateAppearances,
+															gamesPlayed: batting.gamesPlayed,
+															position: pos,
+															gamesByPosition: gamesByPos
+														}, seasonLeague);
+														if (h != null) { value += h; has = true; }
+													}
+												}
+
+												return { season: d.season, war: has ? Number(value.toFixed(1)) : null };
+											})
+											.filter((d) => d.war != null))
+									: []}
+								{@const careerWarSeries = isStatcastEraCareer && careerHwarSeries.length ? careerHwarSeries : careerBwarSeries}
+								{@const careerWarLabel = isStatcastEraCareer && careerHwarSeries.length ? 'hWAR' : 'bWAR'}
 								<StatBox
 									label={careerWarTotal.label}
 									abbr={careerWarTotal.abbr}
 									careerSeasonLength={Object.keys(advancedStats.seasons).length}
 									percentile={careerWarTotal.percentile}
+									rank={careerWarTotal.rank}
+									rankHref={careerWarTotal.rankHref}
 									isRetired={advancedStats.isRetired}
 									tooltipText={careerWarTotal.tooltipText}
 								/>
@@ -1654,6 +1779,19 @@
 									isRetired={advancedStats.isRetired}
 									tooltipText={careerRateWar.tooltipText}
 								/>
+								<!-- {#if careerWarSeries.length > 0}
+									<div class="career-war-chart">
+										<LineChart
+											labels={careerWarSeries.map((d) => String(d.season))}
+											series={[{ label: careerWarLabel, data: careerWarSeries.map((d) => d.war), color: 'var(--wa-color-brand-fill-loud)' }]}
+											title="WAR by season"
+											description={careerWarLabel === 'hWAR' ? 'Career season-by-season hWAR' : 'Career season-by-season bWAR'}
+											yLabel="WAR"
+											xLabel="Season"
+											height={280}
+										/>
+									</div>
+								{/if} -->
 							{:else}
 								{const currentYear = new Date().getFullYear()}
 								<StatBox
@@ -1674,16 +1812,21 @@
 									tooltipText="The total estimated wins a player added to their teams over a baseline replacement-level player throughout the selected season. 2.0+ is a solid starter, 5.0+ is an All-Star, and 8.0+ is an MVP-caliber performance. This stat is additive over the year. The percentage value is how far into the MLB season we are."
 								/>
 
-								{#if seasonHwar && userSelectedYear > 2014}
+								{#if seasonHwar != null && userSelectedYear > 2014}
 									<StatBox
 										label="{userSelectedYear} hWAR"
 										abbr="hWAR"
 										progressContext={playerProfile?.primaryPosition?.abbreviation === 'P'
 											? `${activePitchingStats?.gamesPlayed ?? 0} G`
 											: `${activeSeasonStats?.gamesPlayed ?? 0} G`}
-										percentile={seasonHwar.toFixed(1)}
+										percentile={Number(seasonHwar).toFixed(1)}
+										rank={seasonHwarRank ? `#${seasonHwarRank}` : null}
+										rankHref={rankLink(
+											playerProfile?.primaryPosition?.abbreviation === 'P' ? 'pitching' : 'hitting',
+											'hwar'
+										)}
 										isRetired={advancedStats.isRetired}
-										tooltipText="The total estimated wins a player added to their teams over a baseline replacement-level player throughout the selected season. Batters: wOBA-based batting runs (wRAA) plus Statcast baserunning and fielding, then positional and replacement adjustments. Pitchers: built from FIP. Two-way players combine both. Very similar formula to fWAR, but branded as hWAR because it varies slightly. 2.0+ is a solid starter, 5.0+ is an All-Star, 8.0+ is MVP-caliber."
+										tooltipText="The total estimated wins a player added to their teams over a baseline replacement-level player throughout the selected season. Batters: wOBA-based batting runs (wRAA) plus Statcast baserunning and fielding, then positional and replacement adjustments. Pitchers: built from FIP. Two-way players combine both. Precomputed (same formula) for 2015+; falls back to live calc when missing. 2.0+ is a solid starter, 5.0+ is an All-Star, 8.0+ is MVP-caliber."
 									/>
 								{/if}
 							{/if}
@@ -3015,6 +3158,15 @@
 		display: grid;
 		grid-template-columns: repeat(4, minmax(280px, 312px));
 		gap: 1rem;
+	}
+
+	.career-war-chart {
+		grid-column: 1 / -1;
+		min-width: 0;
+		padding: 1rem;
+		border-radius: var(--wa-border-radius-m);
+		border: 1px solid var(--wa-color-neutral-border-quiet);
+		background: var(--wa-color-surface-default);
 	}
 
 	.basics-section {

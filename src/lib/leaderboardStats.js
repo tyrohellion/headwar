@@ -202,6 +202,16 @@ export const STANDARD_PITCHING = [
 // bref_index.json (career totals live on the row, seasons on its `seasons`).
 export const SABER_HITTING = [
 	{
+		key: 'hwar',
+		label: 'headWAR (hWAR)',
+		abbr: 'hWAR',
+		decimals: 2,
+		category: 'Value',
+		source: 'hwar',
+		statcast: true,
+		description: 'Precomputed headWAR (Statcast era, 2015+): wOBA batting + Statcast baserunning/fielding + positional + replacement, plus pitching FIP WAR for two-way lines.'
+	},
+	{
 		key: 'war',
 		label: 'Wins Above Replacement',
 		abbr: 'WAR',
@@ -225,6 +235,16 @@ export const SABER_HITTING = [
 ];
 
 export const SABER_PITCHING = [
+	{
+		key: 'hwar',
+		label: 'headWAR (hWAR)',
+		abbr: 'hWAR',
+		decimals: 2,
+		category: 'Value',
+		source: 'hwar',
+		statcast: true,
+		description: 'Precomputed headWAR (Statcast era, 2015+): FIP-based pitching WAR (plus batting value for two-way lines).'
+	},
 	{
 		key: 'war',
 		label: 'Wins Above Replacement',
@@ -432,7 +452,11 @@ export function defaultStatKey(namespace) {
 export function statAvailable(stat, season) {
 	if (stat.noCareer && season === 'career') return false;
 	if (!stat.statcast) return true;
-	if (season === 'career') return false;
+	if (season === 'career') {
+		// Precomputed hWAR has a career total/rank (Statcast era). Other Statcast
+		// file-backed boards have no career source.
+		return stat.source === 'hwar';
+	}
 	const year = Number(season);
 	return Number.isFinite(year) && year >= 2015;
 }

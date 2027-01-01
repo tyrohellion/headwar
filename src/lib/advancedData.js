@@ -118,6 +118,41 @@ export async function getBrefSeasonWarLeaders(year = CURRENT_SEASON, limit = 5) 
 }
 
 // ---------------------------------------------------------------
+// Precomputed hWAR (static/data/hwar_index.json, 2015-present)
+// Same shape as bref index subset: { id, cw, cwr, seasons: [[year, war, rank]] }
+// ---------------------------------------------------------------
+
+let hwarIndexPromise = null;
+
+export function getHwarIndex() {
+	if (!hwarIndexPromise) {
+		hwarIndexPromise = fetchJson('hwar_index.json').then((players) => {
+			const map = new Map();
+			for (const player of players) map.set(String(player.id), player);
+			return map;
+		});
+	}
+	return hwarIndexPromise;
+}
+
+export async function getPlayerHwarMetrics(mlbId) {
+	const index = await getHwarIndex();
+	const player = index.get(String(mlbId));
+	if (!player) return null;
+
+	const seasons = {};
+	for (const [year, war, rank] of player.seasons || []) {
+		seasons[String(year)] = { value: war ?? 0, rank: rank ?? 'N/A' };
+	}
+
+	return {
+		careerWar: player.cw ?? 0,
+		careerWarRank: player.cwr ?? 'N/A',
+		seasons
+	};
+}
+
+// ---------------------------------------------------------------
 // Statcast profile (savant_<year>.json, current + historical)
 // ---------------------------------------------------------------
 
