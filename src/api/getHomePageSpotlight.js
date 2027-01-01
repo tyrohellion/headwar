@@ -1,5 +1,6 @@
 import { getPlayerActionPicture } from './getPlayerPicture.js';
 import { getTeamNicknameMap } from './getTeamNicknames.js';
+import { CURRENT_SEASON } from '#lib/currentSeason.js';
 
 function headshotUrl(id, width = 96) {
 	return `https://img.mlbstatic.com/mlb-photos/image/upload/c_fill,g_auto/w_${width},d_people:generic:headshot:67:current.png,q_auto/v1/people/${id}/headshot/67/current`;
@@ -25,7 +26,7 @@ function toLeaderRows(leaders, nicknames) {
 }
 
 async function fetchTopLeaders(leaderCategories, statGroup, leagueId, offset) {
-	const currentYear = new Date().getFullYear();
+	const currentYear = CURRENT_SEASON;
 	let url = `https://statsapi.mlb.com/api/v1/stats/leaders?sportId=1&season=${currentYear}&leaderCategories=${leaderCategories}&statGroup=${statGroup}&playerPool=qualified&limit=11`;
 	if (leagueId) url += `&leagueId=${leagueId}`;
 	if (offset > 0) url += `&offset=${offset}`;

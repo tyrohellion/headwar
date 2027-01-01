@@ -1,5 +1,7 @@
+import { CURRENT_SEASON } from '#lib/currentSeason.js';
+
 export async function getTeamInfo(id, season) {
-	const currentYear = new Date().getFullYear();
+	const currentYear = CURRENT_SEASON;
 	const selectedSeason = Number(season) || currentYear;
 	const isCurrentSeason = selectedSeason === currentYear;
 

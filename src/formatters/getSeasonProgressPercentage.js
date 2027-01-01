@@ -1,6 +1,8 @@
+import { CURRENT_SEASON } from '#lib/currentSeason.js';
+
 export function getSeasonProgressPercentage() {
 	const now = new Date();
-	const currentYear = now.getFullYear();
+	const currentYear = CURRENT_SEASON;
 
 	const openingDay = new Date(currentYear, 2, 31);
 	while (openingDay.getDay() !== 4) {

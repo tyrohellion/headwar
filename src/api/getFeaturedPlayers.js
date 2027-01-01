@@ -1,4 +1,5 @@
-import { getBrefSeasonWarLeaders } from '#lib/advancedData.js';
+import { getHwarSeasonWarLeaders } from '#lib/advancedData.js';
+import { CURRENT_SEASON } from '#lib/currentSeason.js';
 import { getPlayerActionPicture } from './getPlayerPicture.js';
 import { getTeamNicknameMap } from './getTeamNicknames.js';
 
@@ -9,19 +10,19 @@ function headshotUrl(id, width = 96) {
 function genericHeadshot() {
 	return 'https://img.mlbstatic.com/mlb-photos/image/upload/w_96,d_people:generic:headshot:67:current.png/v1/people/generic/headshot/67/current';
 }
-// Top current-season bWAR performers from the precomputed bref index,
+// Top current-season hWAR performers from the precomputed hWAR index,
 // enriched with names/teams/positions from the public MLB API. Never throws:
 // the homepage treats featured players as progressive enhancement.
-// League-specific calls scan a wide bWAR pool (well beyond the requested
+// League-specific calls scan a wide hWAR pool (well beyond the requested
 // window, so each league's slice is repopulated with its own true leaders).
 // `page` is 1-based; `hasMore` tells the caller whether a further page exists.
 export async function getFeaturedPlayers(limit = 5, league = 'both', page = 1) {
 	try {
-		const year = new Date().getFullYear();
+		const year = CURRENT_SEASON;
 		const rankStart = (page - 1) * limit;
 		const poolSize =
 			league === 'both' ? rankStart + limit + 1 : Math.max(100, (rankStart + limit) * 3 + 1);
-		const leaders = await getBrefSeasonWarLeaders(year, poolSize);
+		const leaders = await getHwarSeasonWarLeaders(year, poolSize);
 		if (!leaders.length) return { list: [], hasMore: false };
 
 		const ids = leaders.map((l) => l.id).join(',');

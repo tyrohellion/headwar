@@ -1,4 +1,6 @@
-export const CURRENT_SEASON = new Date().getFullYear();
+import { CURRENT_SEASON } from './currentSeason.js';
+
+export { CURRENT_SEASON };
 export const SAVANT_MIN_YEAR = 2015;
 export const BREF_MIN_YEAR = 1871;
 
@@ -150,6 +152,22 @@ export async function getPlayerHwarMetrics(mlbId) {
 		careerWarRank: player.cwr ?? 'N/A',
 		seasons
 	};
+}
+
+export async function getHwarSeasonWarLeaders(year = CURRENT_SEASON, limit = 5) {
+	const season = String(year);
+	const index = await getHwarIndex();
+	const leaders = [];
+	for (const player of index.values()) {
+		for (const [y, war, rank] of player.seasons || []) {
+			if (String(y) === season) {
+				leaders.push({ id: player.id, war: war ?? 0, warRank: rank ?? 'N/A' });
+				break;
+			}
+		}
+	}
+	leaders.sort((a, b) => b.war - a.war);
+	return leaders.slice(0, limit);
 }
 
 // ---------------------------------------------------------------

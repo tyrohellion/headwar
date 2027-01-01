@@ -20,6 +20,7 @@
 	import { getPlayerGameLogChunk, getPlayerGameLogRange } from '../../../api/getPlayerGameLog';
 	import { shapeGameLog } from '../../../formatters/gameLogFormatter';
 	import { formatGamesPlayedLabel } from '../../../formatters/gamesFormatter';
+	import { CURRENT_SEASON } from '#lib/currentSeason.js';
 	import { getTeamLogo } from '../../../api/getTeamLogo';
 	import { getPlayerStory } from '../../../api/getPlayerStory';
 	import { getPlayerVideos } from '../../../api/getPlayerVideos';
@@ -165,7 +166,7 @@
 		return Object.values(obj).some((v) => v != null && v !== '' && !Number.isNaN(Number(v)));
 	}
 
-	let userSelectedYear = $state(new Date().getFullYear().toString());
+	let userSelectedYear = $state(String(CURRENT_SEASON));
 	let isCareerMode = $state(false);
 	let userSelectedTeam = $state('ALL');
 	let selectedRangeLabel = $state('NONE');
@@ -358,7 +359,7 @@
 						} else {
 							userSelectedYear = profile.lastPlayedDate
 								? new Date(profile.lastPlayedDate).getFullYear().toString()
-								: new Date().getFullYear().toString();
+								: String(CURRENT_SEASON);
 						}
 					});
 				}
@@ -412,7 +413,7 @@
 
 	$effect(() => {
 		const id = page.params.id;
-		const targetYear = userSelectedYear || new Date().getFullYear().toString();
+		const targetYear = userSelectedYear || String(CURRENT_SEASON);
 
 		if (id) {
 			if (isDateFilterActive && startDate && endDate) {
@@ -587,7 +588,7 @@
 	);
 
 	let leagueContext = $derived(
-		getLeagueContext(Number(userSelectedYear) || new Date().getFullYear())
+		getLeagueContext(Number(userSelectedYear) || CURRENT_SEASON)
 	);
 
 	let battingPosition = $derived(
@@ -661,7 +662,7 @@
 		const startYear = Math.max(rawStartYear, 2015);
 		const endYear = playerProfile.lastPlayedDate
 			? new Date(playerProfile.lastPlayedDate).getFullYear()
-			: new Date().getFullYear();
+			: CURRENT_SEASON;
 		if (endYear < 2015 || startYear > endYear) return [];
 
 		const years = [];
@@ -944,7 +945,7 @@
 			if (availableOverviewSeasons.length > 0) {
 				userSelectedYear = availableOverviewSeasons[0];
 			} else {
-				userSelectedYear = new Date().getFullYear().toString();
+				userSelectedYear = String(CURRENT_SEASON);
 			}
 		});
 	});
@@ -1325,7 +1326,7 @@
 	const isInjuryOngoing = $derived.by(() => {
 		if (!seasonInjuries || seasonInjuries.count === 0) return false;
 		return (
-			new Date().getFullYear() === Number(userSelectedYear) &&
+			CURRENT_SEASON === Number(userSelectedYear) &&
 			seasonInjuries.injuries.some((injury) => injury.ongoing)
 		);
 	});
@@ -1793,7 +1794,7 @@
 									</div>
 								{/if} -->
 							{:else}
-								{const currentYear = new Date().getFullYear()}
+								{const currentYear = CURRENT_SEASON}
 								<StatBox
 									label="{userSelectedYear} bWAR"
 									abbr="WAR"

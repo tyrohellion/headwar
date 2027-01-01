@@ -14,8 +14,9 @@ const LEAGUE_PRESTIGE = {
 	14: 5 // Single-A
 };
 
+import { CURRENT_SEASON } from '#lib/currentSeason.js';
+
 const TARGET_SPORTS = '1,11,12,13,14';
-const CURRENT_SEASON = '2026';
 
 export async function searchEverything(queryString, signal) {
 	if (!queryString.trim()) return { players: [], teams: [] };

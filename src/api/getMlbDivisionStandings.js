@@ -2,9 +2,11 @@
  * Fetches the complete regular season division standings for the MLB.
  * @returns {Promise<Array>} Array of division record objects
  */
+import { CURRENT_SEASON } from '#lib/currentSeason.js';
+
 export async function getMlbStandings() {
 	try {
-		const currentYear = new Date().getFullYear();
+		const currentYear = CURRENT_SEASON;
 		const url = `https://statsapi.mlb.com/api/v1/standings?leagueId=103,104&season=${currentYear}&standingsTypes=regularSeason&hydrate=division`;
 
 		const response = await fetch(url);

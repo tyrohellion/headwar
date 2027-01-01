@@ -366,8 +366,7 @@ export async function getBoard({ namespace, season, stat, signal }) {
 
 /** The seasons the season picker offers. The API can answer any of them. */
 export function availableSeasons() {
-	const current = new Date().getFullYear();
 	const seasons = [];
-	for (let year = current; year >= 1900; year -= 1) seasons.push(year);
+	for (let year = CURRENT_SEASON; year >= 1900; year -= 1) seasons.push(year);
 	return seasons;
 }

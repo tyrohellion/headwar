@@ -8,6 +8,7 @@
 	import { getTeamBubbleLeaders } from '../api/getTeamBubbleLeaders';
 	import awardWinners from '#lib/data/awardWinners.json';
 	import { leaderboardHref } from '#lib/leaderboardLinks.js';
+	import { CURRENT_SEASON } from '#lib/currentSeason.js';
 	import { teamModalTrigger } from '#lib/teamModalTrigger.svelte.js';
 	import GameCard from '#lib/components/gameCard.svelte';
 	import HorizontalDatePicker from '#lib/components/horizontalDatePicker.svelte';
@@ -137,7 +138,7 @@
 		return leaderboardHref({
 			namespace,
 			stat,
-			season: new Date().getFullYear(),
+			season: CURRENT_SEASON,
 			league: leaderLeagueFilter === 'both' ? undefined : leaderLeagueFilter.toUpperCase()
 		});
 	}
@@ -342,7 +343,7 @@
 
 			isLoading = false;
 
-			const teamData = await getTeamBubbleLeaders(new Date().getFullYear());
+			const teamData = await getTeamBubbleLeaders(CURRENT_SEASON);
 			teamNodes = teamData;
 		} catch (error) {
 			errorMessage = "Failed to load today's MLB metrics. Please check back shortly.";
@@ -433,7 +434,7 @@
 						<div class="spotlight-three-column-grid">
 							<div class="spotlight-leaderboard-card">
 								<div class="leaderboard-card-header">
-									<div class="column-header-title">Season bWAR</div>
+									<div class="column-header-title">Season hWAR</div>
 									<div class="leaderboard-pager">
 										<ArrowButton
 											direction="prev"
@@ -595,11 +596,11 @@
 					{#if isTeamDataLoading}
 						<div class="empty-inline-state">
 							<wa-spinner style="font-size: 1.5rem;"></wa-spinner>
-							<p>Loading team bWAR...</p>
+							<p>Loading team hWAR...</p>
 						</div>
 					{:else if visibleTeamNodes.length === 0}
 						<div class="empty-inline-state">
-							<p>Team bWAR data is temporarily unavailable.</p>
+							<p>Team hWAR data is temporarily unavailable.</p>
 						</div>
 					{:else}
 						<div class="team-grid">
@@ -633,7 +634,7 @@
 												<span class="hover-abbr">{team.abbreviation}</span>
 												<span class="hover-label">
 													<wa-icon name="arrow-trend-up" class="hover-trend"></wa-icon>
-													top bWAR
+													top hWAR
 												</span>
 											</div>
 											<wa-divider></wa-divider>
@@ -642,7 +643,7 @@
 													<a
 														class="hover-player"
 														href="/players/{player.id}"
-														title="{player.name} — {player.war.toFixed(1)} bWAR"
+														title="{player.name} — {player.war.toFixed(1)} hWAR"
 													>
 														<span class="hover-photo">
 															<img

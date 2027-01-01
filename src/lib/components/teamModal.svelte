@@ -8,10 +8,11 @@
 	import { getTeamInfo } from '../../api/getTeamInfo';
 	import { getTeamLogo } from '../../api/getTeamLogo';
 	import { teamModalTrigger } from '#lib/teamModalTrigger.svelte.js';
+	import { CURRENT_SEASON as CURRENT_SEASON_YEAR } from '#lib/currentSeason.js';
 	import StatBoxTeamInfo from '#lib/components/statBoxTeamInfo.svelte';
 	import RosterShowcase from '#lib/components/rosterShowcase.svelte';
 
-	const CURRENT_SEASON = String(new Date().getFullYear());
+	const CURRENT_SEASON = String(CURRENT_SEASON_YEAR);
 
 	let teamData = $state(null);
 	let loading = $state(false);

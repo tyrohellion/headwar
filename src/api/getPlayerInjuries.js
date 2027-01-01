@@ -1,4 +1,5 @@
 import { summarizeSeasonInjuries } from '../formatters/injuryFormatter.js';
+import { CURRENT_SEASON } from '#lib/currentSeason.js';
 
 const cache = new Map();
 
@@ -45,7 +46,7 @@ export function getCachedSeasonInjuries(id, season) {
 	if (!entry) return undefined;
 
 	if (
-		Number(season) === new Date().getFullYear() &&
+		Number(season) === CURRENT_SEASON &&
 		Date.now() - entry.fetchedAt > CURRENT_SEASON_TTL_MS
 	) {
 		cache.delete(key);

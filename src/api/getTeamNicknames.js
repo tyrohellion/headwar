@@ -4,7 +4,9 @@
 // for the session.
 const nicknameMaps = new Map();
 
-export async function getTeamNicknameMap(year = new Date().getFullYear()) {
+import { CURRENT_SEASON } from '#lib/currentSeason.js';
+
+export async function getTeamNicknameMap(year = CURRENT_SEASON) {
 	if (!nicknameMaps.has(year)) {
 		nicknameMaps.set(
 			year,

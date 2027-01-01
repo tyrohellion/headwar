@@ -1,4 +1,5 @@
 import { extractRawEntries } from '../formatters/gameLogFormatter.js';
+import { CURRENT_SEASON } from '#lib/currentSeason.js';
 
 const cache = new Map();
 
@@ -76,7 +77,7 @@ function getRecentCacheEntry(id, season, gameType) {
 	if (!entry) return undefined;
 
 	if (
-		Number(season) === new Date().getFullYear() &&
+		Number(season) === CURRENT_SEASON &&
 		Date.now() - entry.fetchedAt > CURRENT_SEASON_TTL_MS
 	) {
 		cache.delete(key);

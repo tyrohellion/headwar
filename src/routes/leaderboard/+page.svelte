@@ -11,6 +11,7 @@
 		cachedPlayerName
 	} from '#lib/leaderboardData.js';
 	import { defaultStatKey, findStat, groupedStats, statAvailable } from '#lib/leaderboardStats.js';
+	import { CURRENT_SEASON } from '#lib/currentSeason.js';
 
 	import WaSelect from '@awesome.me/webawesome/dist/components/select/select.js';
 	import WaOption from '@awesome.me/webawesome/dist/components/option/option.js';
@@ -36,7 +37,7 @@
 	const HEADSHOT_FALLBACK =
 		'https://img.mlbstatic.com/mlb-photos/image/upload/w_60,d_people:generic:headshot:67:current.png/v1/people/generic/headshot/67/current';
 
-	const currentSeason = new Date().getFullYear();
+	const currentSeason = CURRENT_SEASON;
 
 	const seasons = availableSeasons();
 
@@ -338,7 +339,7 @@
 </script>
 
 <svelte:head>
-	<title>Leaderboard — headwar</title>
+	<title>Leaderboards</title>
 </svelte:head>
 
 <div class="leaderboard-page">

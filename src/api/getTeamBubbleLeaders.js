@@ -1,4 +1,4 @@
-import { getBrefIndex } from '#lib/advancedData.js';
+import { getHwarIndex } from '#lib/advancedData.js';
 
 function headshot(id) {
 	return `https://img.mlbstatic.com/mlb-photos/image/upload/d_default_profile.png/w_120,q_auto/v1/people/${id}/headshot/67/current`;
@@ -22,12 +22,12 @@ async function fetchSeasonPeople(year) {
 }
 
 // Every MLB club as a "node": { teamId, name, abbreviation, league, logo }
-// plus its top 4 current-season bWAR players as clickable bubbles.
+// plus its top 4 current-season hWAR players as clickable bubbles.
 // Never throws: the home page treats this section as progressive enhancement.
 export async function getTeamBubbleLeaders(year) {
 	try {
 		const [index, playersData, teamsData] = await Promise.all([
-			getBrefIndex(),
+			getHwarIndex(),
 			fetchSeasonPeople(year),
 			fetch(`https://statsapi.mlb.com/api/v1/teams?sportId=1&season=${year}`).then((r) => {
 				if (!r.ok) throw new Error('Failed to load MLB teams');
@@ -38,10 +38,10 @@ export async function getTeamBubbleLeaders(year) {
 		const people = playersData.people || [];
 		const teams = teamsData.teams || [];
 
-		// Current-season bWAR (war, warRank) keyed by player id.
+		// Current-season hWAR (war, warRank) keyed by player id.
 		const warByPlayer = new Map();
 		for (const [pid, meta] of index) {
-			for (const season of meta.seasons) {
+			for (const season of meta.seasons || []) {
 				if (season[0] === year && season[1] != null && season[1] > 0) {
 					warByPlayer.set(pid, { war: season[1], warRank: season[2] });
 					break;
@@ -49,7 +49,7 @@ export async function getTeamBubbleLeaders(year) {
 			}
 		}
 
-		// Group people by current team, keeping only players with bWAR.
+		// Group people by current team, keeping only players with hWAR.
 		const playersByTeam = new Map();
 		for (const person of people) {
 			const teamId = person?.currentTeam?.id;
@@ -80,7 +80,7 @@ export async function getTeamBubbleLeaders(year) {
 			})
 			.sort((a, b) => a.name.localeCompare(b.name));
 	} catch (err) {
-		console.error('Failed to load team bWAR leaders:', err);
+		console.error('Failed to load team hWAR leaders:', err);
 		return [];
 	}
 }
