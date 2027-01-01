@@ -198,10 +198,17 @@ COPY (SELECT * FROM savant_${YEAR}) TO 'static/data/savant_${YEAR}.json' (FORMAT
 "
 
 python3 - <<EOF
-import json, sys
+import json, os, sys
 
-with open('static/data/savant_${YEAR}.json') as f:
+path = 'static/data/savant_${YEAR}.json'
+with open(path) as f:
     rows = json.load(f)
+if len(rows) == 0:
+    # Season not started / no data yet (all sources stubbed). Remove the empty
+    # file so we don't commit a bogus artifact, and signal skip to the workflow.
+    os.remove(path)
+    print(f"SKIP: savant_${YEAR}.json has no rows (season data not available yet)")
+    sys.exit(2)
 if len(rows) < 100:
     print("ERROR: savant_${YEAR}.json has too few rows:", len(rows))
     sys.exit(1)

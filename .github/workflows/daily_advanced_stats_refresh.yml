@@ -58,13 +58,27 @@ jobs:
           fetch_csv "https://baseballsavant.mlb.com/leaderboard/baserunning-run-value?gameType=Regular&season_start=${YEAR}&season_end=${YEAR}&type=Runners&minOpportunities=1&csv=true" "tmp/base_rv.csv" "player_id,pa,runner_runs_tot"
 
       - name: Build Browser Data Files
+        id: build
         run: |
           set -euo pipefail
           source .github/scripts/compute_qualification_thresholds.sh
           YEAR=$(date +%Y)
           compute_thresholds "$YEAR"
           bash .github/scripts/build_bref_index.sh "$YEAR" "$BAT_THRESHOLD" "$ERA_IP_THRESHOLD"
+
+          set +e
           bash .github/scripts/build_savant_json.sh "$YEAR" "$BAT_THRESHOLD" "$PITCH_THRESHOLD" "$FIELD_THRESHOLD"
+          savant_status=$?
+          set -e
+          if [ "$savant_status" -eq 2 ]; then
+            echo "No current-season Savant data for $YEAR yet; skipping remaining build/commit steps."
+            echo "skip_remaining=true" >> "$GITHUB_OUTPUT"
+            rm -rf tmp
+            exit 0
+          elif [ "$savant_status" -ne 0 ]; then
+            exit "$savant_status"
+          fi
+
           python3 .github/scripts/build_savant_careers.py
           node .github/scripts/build_hwar_index.mjs "$YEAR" "$YEAR" --merge
           python3 .github/scripts/build_mlb_ranks.py
@@ -72,11 +86,13 @@ jobs:
           rm -rf tmp
 
       - name: Build Award Winner Data
+        if: steps.build.outputs.skip_remaining != 'true'
         run: |
           set -euo pipefail
           python3 .github/scripts/build_award_winners.py
 
       - name: Commit Updated JSON Data Files
+        if: steps.build.outputs.skip_remaining != 'true'
         run: |
           set -euo pipefail
           git config --global user.name "github-actions[bot]"
